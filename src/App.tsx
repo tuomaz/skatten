@@ -224,7 +224,10 @@ function App() {
     <Container className="py-4" fluid="lg">
       <div className="text-center mb-5">
         <h1 className="fw-bold text-primary display-5">Skattekollen</h1>
-        <p className="lead text-muted">Beräkna din lön efter skatt (Inkomstår {taxYear})</p>
+        <p className="lead text-muted mb-2">Beräkna din lön efter skatt (Inkomstår {taxYear})</p>
+        <div className="d-inline-block px-3 py-1 rounded-pill bg-light border text-muted small">
+          🔒 Ingen data sparas annat än lokalt i din webbläsare — utvecklaren av denna sajt kan inte läsa din input.
+        </div>
       </div>
 
       <Row className="gy-4">
