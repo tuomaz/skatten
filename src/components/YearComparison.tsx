@@ -85,7 +85,7 @@ export const YearComparison: React.FC<Props> = ({
           <Form.Select
             size="sm"
             aria-label="Jämförelseår"
-            style={{ width: 'auto' }}
+            style={{ width: 'auto', minWidth: '5.5rem', paddingRight: '2.25rem' }}
             value={yearA}
             onChange={(e) => onChangeYearA(Number(e.target.value) as TaxYear)}
           >
