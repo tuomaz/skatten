@@ -1,16 +1,6 @@
-export interface Parish {
-  id: string;
-  name: string;
-  municipalRate: number;
-  regionalRate: number;
-  funeralRate: number;
-  churchRate: number;
-}
+import type { Parish } from './taxDataTypes';
 
-export interface MunicipalityData {
-  name: string;
-  parishes: Parish[];
-}
+export type { Parish, MunicipalityData } from './taxDataTypes';
 
 export const taxData: Record<string, Parish[]> = {
   "UPPLANDS VÄSBY": [

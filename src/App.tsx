@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { taxData as taxData2026 } from './data/taxData2026';
-import { taxData as taxData2027 } from './data/taxData2027';
-import { calculateTax, TAX_YEAR_CONFIGS, type TaxYear } from './lib/taxEngine';
+import { getCachedTaxData, loadTaxData, type TaxDataset } from './data/taxDataLoader';
+import { calculateTax, TAX_YEARS, TAX_YEAR_CONFIGS, type TaxYear } from './lib/taxEngine';
 import { TaxCharts } from './components/TaxCharts';
 import { YearComparison } from './components/YearComparison';
 import Container from 'react-bootstrap/Container';
@@ -12,18 +11,52 @@ import Card from 'react-bootstrap/Card';
 import Table from 'react-bootstrap/Table';
 import ProgressBar from 'react-bootstrap/ProgressBar';
 import Accordion from 'react-bootstrap/Accordion';
-import ButtonGroup from 'react-bootstrap/ButtonGroup';
-import ToggleButton from 'react-bootstrap/ToggleButton';
 
 function App() {
   const [salary, setSalary] = useState<string>('35000');
   const [birthYear, setBirthYear] = useState<string>('1990');
   const [taxYear, setTaxYear] = useState<TaxYear>(() => {
-    const saved = localStorage.getItem('skatten_taxYear');
-    return saved === '2026' ? 2026 : 2027;
+    const saved = Number(localStorage.getItem('skatten_taxYear'));
+    return TAX_YEARS.includes(saved as TaxYear) ? (saved as TaxYear) : 2027;
   });
-  
-  const taxData = taxYear === 2027 ? taxData2027 : taxData2026;
+  const [compareYear, setCompareYear] = useState<TaxYear>(() => {
+    const saved = Number(localStorage.getItem('skatten_taxYear'));
+    const initial = TAX_YEARS.includes(saved as TaxYear) ? (saved as TaxYear) : 2027;
+    return initial > 2017 ? ((initial - 1) as TaxYear) : 2027;
+  });
+
+  // Lazily loaded tax datasets keyed by year (2026 & 2027 are pre-cached)
+  const [datasets, setDatasets] = useState<Partial<Record<TaxYear, TaxDataset>>>(() => ({
+    2026: getCachedTaxData(2026),
+    2027: getCachedTaxData(2027),
+  }));
+
+  useEffect(() => {
+    let active = true;
+    const needed: TaxYear[] = [taxYear, compareYear].filter(yr => !datasets[yr]);
+    if (needed.length === 0) return;
+
+    Promise.all(needed.map(async yr => [yr, await loadTaxData(yr)] as const)).then(entries => {
+      if (!active) return;
+      setDatasets(prev => {
+        const next = { ...prev };
+        for (const [yr, data] of entries) {
+          next[yr] = data;
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [taxYear, compareYear, datasets]);
+
+  const taxData = useMemo(() => datasets[taxYear] || datasets[2027] || {}, [datasets, taxYear]);
+  const compareTaxData = useMemo(
+    () => datasets[compareYear] || datasets[2026] || taxData,
+    [datasets, compareYear, taxData]
+  );
 
   // Get sorted list of municipality names
   const municipalityNames = useMemo(() => Object.keys(taxData).sort(), [taxData]);
@@ -56,10 +89,12 @@ function App() {
     localStorage.setItem('skatten_includeChurch', String(includeChurch));
   }, [includeChurch]);
 
-  // Get parishes for selected municipality across both years
+  // Get parishes for selected municipality across selected & compare years
   const parishes = useMemo(() => taxData[municipalityName] || [], [taxData, municipalityName]);
-  const parishes2026 = useMemo(() => taxData2026[municipalityName] || [], [municipalityName]);
-  const parishes2027 = useMemo(() => taxData2027[municipalityName] || [], [municipalityName]);
+  const compareParishes = useMemo(
+    () => compareTaxData[municipalityName] || [],
+    [compareTaxData, municipalityName]
+  );
 
   const selectedParish = useMemo(() => {
     if (parishes.length === 0) return undefined;
@@ -72,58 +107,47 @@ function App() {
 
   const activeParishId = selectedParish?.id || '';
 
-  // Match equivalent parish in each year for side-by-side comparison
-  const parish2026 = useMemo(() => {
-    if (!selectedParish) return parishes2026[0];
+  // Match equivalent parish in the comparison year
+  const compareParish = useMemo(() => {
+    if (!selectedParish) return compareParishes[0];
     return (
-      parishes2026.find(p => p.id === selectedParish.id) ||
-      parishes2026.find(p => p.name === selectedParish.name) ||
-      parishes2026[0]
+      compareParishes.find(p => p.id === selectedParish.id) ||
+      compareParishes.find(p => p.name === selectedParish.name) ||
+      compareParishes[0]
     );
-  }, [parishes2026, selectedParish]);
+  }, [compareParishes, selectedParish]);
 
-  const parish2027 = useMemo(() => {
-    if (!selectedParish) return parishes2027[0];
-    return (
-      parishes2027.find(p => p.id === selectedParish.id) ||
-      parishes2027.find(p => p.name === selectedParish.name) ||
-      parishes2027[0]
-    );
-  }, [parishes2027, selectedParish]);
-
-  const result2026 = useMemo(() => {
-    if (!parish2026) {
-      return calculateTax(salary, 32, 0, 0, 0, false, Number(birthYear), 2026);
+  const result = useMemo(() => {
+    if (!selectedParish) {
+      return calculateTax(salary, 32, 0, 0, 0, false, Number(birthYear), taxYear);
     }
     return calculateTax(
       salary,
-      parish2026.municipalRate,
-      parish2026.regionalRate,
-      parish2026.funeralRate,
-      parish2026.churchRate,
+      selectedParish.municipalRate,
+      selectedParish.regionalRate,
+      selectedParish.funeralRate,
+      selectedParish.churchRate,
       includeChurch,
       Number(birthYear),
-      2026
+      taxYear
     );
-  }, [salary, parish2026, includeChurch, birthYear]);
+  }, [salary, selectedParish, includeChurch, birthYear, taxYear]);
 
-  const result2027 = useMemo(() => {
-    if (!parish2027) {
-      return calculateTax(salary, 32, 0, 0, 0, false, Number(birthYear), 2027);
+  const compareResult = useMemo(() => {
+    if (!compareParish) {
+      return calculateTax(salary, 32, 0, 0, 0, false, Number(birthYear), compareYear);
     }
     return calculateTax(
       salary,
-      parish2027.municipalRate,
-      parish2027.regionalRate,
-      parish2027.funeralRate,
-      parish2027.churchRate,
+      compareParish.municipalRate,
+      compareParish.regionalRate,
+      compareParish.funeralRate,
+      compareParish.churchRate,
       includeChurch,
       Number(birthYear),
-      2027
+      compareYear
     );
-  }, [salary, parish2027, includeChurch, birthYear]);
-
-  const result = taxYear === 2027 ? result2027 : result2026;
+  }, [salary, compareParish, includeChurch, birthYear, compareYear]);
 
   // "Tabellskatt" Simulator
   // Simulates the tax table lookup by rounding income down to nearest 100/200 and recalculating.
@@ -214,34 +238,27 @@ function App() {
               <Form>
                 <Form.Group className="mb-4" controlId="formTaxYear">
                   <Form.Label className="fw-medium d-block">Inkomstår</Form.Label>
-                  <ButtonGroup className="w-100">
-                    <ToggleButton
-                      id="year-2026"
-                      type="radio"
-                      variant={taxYear === 2026 ? "primary" : "outline-primary"}
-                      name="taxYear"
-                      value="2026"
-                      checked={taxYear === 2026}
-                      onChange={() => setTaxYear(2026)}
-                    >
-                      2026
-                    </ToggleButton>
-                    <ToggleButton
-                      id="year-2027"
-                      type="radio"
-                      variant={taxYear === 2027 ? "primary" : "outline-primary"}
-                      name="taxYear"
-                      value="2027"
-                      checked={taxYear === 2027}
-                      onChange={() => setTaxYear(2027)}
-                    >
-                      2027
-                    </ToggleButton>
-                  </ButtonGroup>
+                  <Form.Select
+                    value={taxYear}
+                    onChange={(e) => {
+                      const nextYear = Number(e.target.value) as TaxYear;
+                      setTaxYear(nextYear);
+                      if (nextYear === compareYear) {
+                        setCompareYear(nextYear > 2017 ? ((nextYear - 1) as TaxYear) : 2027);
+                      }
+                    }}
+                  >
+                    {TAX_YEARS.map(yr => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </Form.Select>
                   <Form.Text className="text-muted d-block mt-1">
-                    {taxYear === 2027 
-                      ? `PBB: ${TAX_YEAR_CONFIGS[2027].pbb.toNumber().toLocaleString()} kr | Skiktgräns: ${TAX_YEAR_CONFIGS[2027].skiktgrans.toNumber().toLocaleString()} kr`
-                      : `PBB: ${TAX_YEAR_CONFIGS[2026].pbb.toNumber().toLocaleString()} kr | Skiktgräns: ${TAX_YEAR_CONFIGS[2026].skiktgrans.toNumber().toLocaleString()} kr`}
+                    PBB: {TAX_YEAR_CONFIGS[taxYear].pbb.toNumber().toLocaleString()} kr | Skiktgräns: {TAX_YEAR_CONFIGS[taxYear].skiktgrans.toNumber().toLocaleString()} kr
+                    {TAX_YEAR_CONFIGS[taxYear].varnskattSkiktgrans
+                      ? ` | Värnskatt: ${TAX_YEAR_CONFIGS[taxYear].varnskattSkiktgrans!.toNumber().toLocaleString()} kr`
+                      : ''}
                   </Form.Text>
                 </Form.Group>
 
@@ -464,10 +481,13 @@ function App() {
           <TaxCharts data={result} />
 
           <YearComparison
-            result2026={result2026}
-            result2027={result2027}
-            parish2026={parish2026}
-            parish2027={parish2027}
+            yearA={compareYear}
+            yearB={taxYear}
+            onChangeYearA={setCompareYear}
+            resultA={compareResult}
+            resultB={result}
+            parishA={compareParish}
+            parishB={selectedParish}
             includeChurch={includeChurch}
             birthYear={Number(birthYear)}
           />

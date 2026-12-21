@@ -1,16 +1,109 @@
 import Decimal from 'decimal.js';
 
-export type TaxYear = 2026 | 2027;
+export type TaxYear =
+  | 2017
+  | 2018
+  | 2019
+  | 2020
+  | 2021
+  | 2022
+  | 2023
+  | 2024
+  | 2025
+  | 2026
+  | 2027;
+
+export const TAX_YEARS: TaxYear[] = [
+  2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017,
+];
 
 export interface TaxYearConfig {
   pbb: Decimal;
   skiktgrans: Decimal;
+  /** Upper threshold for värnskatt (+5% state tax), existed through 2019 */
+  varnskattSkiktgrans?: Decimal;
+  /** 3% JSA phase-out above 13.54 PBB existed 2016-2024 (abolished 2025) */
+  hasJsaPhaseOut?: boolean;
   seniorGACutoffYear: number;
   seniorJSACutoffYear: number;
   seniorEmployerCutoffYear: number;
 }
 
 export const TAX_YEAR_CONFIGS: Record<TaxYear, TaxYearConfig> = {
+  2017: {
+    pbb: new Decimal(44800),
+    skiktgrans: new Decimal(438900),
+    varnskattSkiktgrans: new Decimal(638500),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1951,
+    seniorJSACutoffYear: 1951,
+    seniorEmployerCutoffYear: 1951,
+  },
+  2018: {
+    pbb: new Decimal(45500),
+    skiktgrans: new Decimal(455300),
+    varnskattSkiktgrans: new Decimal(662300),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1952,
+    seniorJSACutoffYear: 1952,
+    seniorEmployerCutoffYear: 1952,
+  },
+  2019: {
+    pbb: new Decimal(46500),
+    skiktgrans: new Decimal(490700),
+    varnskattSkiktgrans: new Decimal(689300),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1953,
+    seniorJSACutoffYear: 1953,
+    seniorEmployerCutoffYear: 1953,
+  },
+  2020: {
+    pbb: new Decimal(47300),
+    skiktgrans: new Decimal(509300),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1954,
+    seniorJSACutoffYear: 1954,
+    seniorEmployerCutoffYear: 1954,
+  },
+  2021: {
+    pbb: new Decimal(47600),
+    skiktgrans: new Decimal(523200),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1955,
+    seniorJSACutoffYear: 1955,
+    seniorEmployerCutoffYear: 1955,
+  },
+  2022: {
+    pbb: new Decimal(48300),
+    skiktgrans: new Decimal(540700),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1956,
+    seniorJSACutoffYear: 1956,
+    seniorEmployerCutoffYear: 1956,
+  },
+  2023: {
+    pbb: new Decimal(52500),
+    skiktgrans: new Decimal(598500),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1956, // Raised to 66 at start of year in 2023
+    seniorJSACutoffYear: 1956,
+    seniorEmployerCutoffYear: 1956,
+  },
+  2024: {
+    pbb: new Decimal(57300),
+    skiktgrans: new Decimal(598500),
+    hasJsaPhaseOut: true,
+    seniorGACutoffYear: 1957,
+    seniorJSACutoffYear: 1957,
+    seniorEmployerCutoffYear: 1957,
+  },
+  2025: {
+    pbb: new Decimal(58800),
+    skiktgrans: new Decimal(625800),
+    seniorGACutoffYear: 1958,
+    seniorJSACutoffYear: 1958,
+    seniorEmployerCutoffYear: 1958,
+  },
   2026: {
     pbb: new Decimal(59200),
     skiktgrans: new Decimal(643000),
@@ -219,6 +312,13 @@ export const calculateTax = (
     }
   } // End of isSenior JSA check
 
+  // Historical JSA phase-out (avtrappning): 3% of income above 13.54 PBB (2016-2024)
+  if (!isSeniorJSA && config.hasJsaPhaseOut && i.gt(pbb.times(13.54))) {
+    const phaseOut = i.minus(pbb.times(13.54)).times(0.03);
+    jsa = jsa.minus(phaseOut);
+    log(`Avtrappning av JSA (2016–2024): -3% över 13.54 PBB (-${phaseOut.toFixed(0)} kr).`);
+  }
+
   if (jsa.lt(0)) jsa = new Decimal(0);
 
   // Cap JSA at Municipal + Regional Tax
@@ -229,13 +329,18 @@ export const calculateTax = (
   log(`JSA = ${jsa.toNumber().toLocaleString()} kr.`);
 
   // 5. State Tax (Statlig inkomstskatt)
-  // 20% on Taxable Income above Skiktgräns
+  // 20% on Taxable Income above Skiktgräns (+ 5% värnskatt for 2017-2019)
   let stateTax = new Decimal(0);
   log(`--- 4. Statlig skatt ---`);
   if (taxableIncome.gt(config.skiktgrans)) {
     stateTax = taxableIncome.minus(config.skiktgrans).times(0.20);
     log(`Beskattningsbar inkomst överstiger skiktgräns (${config.skiktgrans.toNumber().toLocaleString()} kr).`);
     log(`Statlig skatt = 20% av (${taxableIncome.toNumber().toLocaleString()} - ${config.skiktgrans.toNumber().toLocaleString()}) = ${stateTax.toNumber().toLocaleString()} kr.`);
+    if (config.varnskattSkiktgrans && taxableIncome.gt(config.varnskattSkiktgrans)) {
+      const varnskatt = taxableIncome.minus(config.varnskattSkiktgrans).times(0.05);
+      stateTax = stateTax.plus(varnskatt);
+      log(`Värnskatt (t.o.m. 2019) = 5% över ${config.varnskattSkiktgrans.toNumber().toLocaleString()} kr = ${varnskatt.toNumber().toLocaleString()} kr.`);
+    }
   } else {
     log(`Beskattningsbar inkomst under skiktgräns (${config.skiktgrans.toNumber().toLocaleString()} kr). Ingen statlig skatt.`);
   }
