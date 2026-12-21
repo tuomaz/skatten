@@ -1,73 +1,50 @@
-# React + TypeScript + Vite
+# Skatten
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A Swedish income tax calculator built with React 19, TypeScript, and Vite covering income years **2017–2027**.
 
-Currently, two official plugins are available:
+**Live demo:** https://tuomaz.github.io/skatten/
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Features
 
-## React Compiler
+- **11 years of official rates (2017–2027):** All 290 Swedish municipalities and their parishes (*församlingar*), lazy-loaded per year (`2026` and `2027` are pre-cached for fast initial load).
+- **Detailed tax breakdown:** Net salary, *grundavdrag* (standard & senior *förhöjt*), *jobbskatteavdrag* (67 kap. 7 § IL formula, including historical 2016–2024 phase-out), municipal/regional tax, funeral fee, optional Church of Sweden fee, state tax (including *värnskatt* for 2017–2019), and employer contributions (*arbetsgivaravgifter*).
+- **Year comparison & inflation adjustment:** Compare any two years side by side, with an optional **KPI inflation toggle** to view historical figures in target-year purchasing power.
+- **Lowest vs. highest tax municipality:** Shows how much more/less you would keep per month in the lowest- and highest-tax municipality for the selected year, with clickable links to jump straight there.
+- **Charts & trace:** Interactive breakdown pie chart (`recharts`), employer-cost-to-wallet Sankey diagram (`react-google-charts`), and a foldable step-by-step calculation log.
+- **Privacy:** Runs entirely client-side. Only UI preferences (selected year, municipality, parish, church toggle) are saved in `localStorage` — salary and birth year are never stored or sent anywhere.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Data Sources
 
-## Expanding the ESLint configuration
+All data sources used in this project are **free and public**:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- **Municipal & parish tax rates (2017–2027):** Official [Skatteverket](https://www.skatteverket.se/) open data (`skatteverket.entryscape.net`), stored in `skattesatser-YYYY.txt` and parsed into `src/data/taxDataYYYY.ts` via `scripts/convertTaxData.js`.
+- **Tax thresholds & rules:** Official *prisbasbelopp* (PBB), *skiktgräns*, *värnskatt*, senior age cutoffs, and *jobbskatteavdrag* formulas from Skatteverket / SCB / Swedish law (SFS).
+- **KPI inflation index:** Official [SCB](https://www.scb.se/) annual average KPI (`1980=100`) for 2017–2025; 2026–2027 estimates based on [Sveriges Riksbank](https://www.riksbank.se/)'s December 2026 forecast.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Local Development
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Build and lint:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm run build
+npm run lint
 ```
+
+Regenerate tax datasets from the raw Skatteverket text files:
+
+```bash
+node scripts/convertTaxData.js
+```
+
+## Acknowledgments
+
+Built with assistance from **Gemini** (Google DeepMind), which was involved in the development, historical tax data backfilling, calculation engine updates, and auditing of this project.
+
+## License
+
+[MIT](LICENSE)

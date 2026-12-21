@@ -150,11 +150,15 @@ export const calculateTax = (
   const log = (msg: string) => steps.push(msg);
 
   const config = TAX_YEAR_CONFIGS[taxYear] || TAX_YEAR_CONFIGS[2027];
-  const monthlyIncome = new Decimal(monthlyIncomeStr || 0);
+  const parsedMonthly = Number(monthlyIncomeStr);
+  const monthlyIncome = new Decimal(
+    Number.isFinite(parsedMonthly) && parsedMonthly > 0 ? parsedMonthly : 0
+  );
+  const safeBirthYear = Number.isFinite(birthYear) ? Math.trunc(birthYear) : 1990;
   const annualIncome = monthlyIncome.times(12);
-  const isSeniorGA = birthYear <= config.seniorGACutoffYear;
+  const isSeniorGA = safeBirthYear <= config.seniorGACutoffYear;
 
-  log(`Beräkning för inkomstår ${taxYear}. Födelseår: ${birthYear}.`);
+  log(`Beräkning för inkomstår ${taxYear}. Födelseår: ${safeBirthYear}.`);
   log(`Månadslön: ${monthlyIncome.toNumber().toLocaleString()} kr -> Årsinkomst: ${annualIncome.toNumber().toLocaleString()} kr.`);
   log(`Prisbasbelopp (PBB) ${taxYear}: ${config.pbb.toNumber().toLocaleString()} kr.`);
 
@@ -261,7 +265,7 @@ export const calculateTax = (
   let jsa = new Decimal(0);
   
   // Senior JSA: Born <= seniorJSACutoffYear (66 at start of year in 2026, 67 from 2027)
-  const isSeniorJSA = birthYear <= config.seniorJSACutoffYear;
+  const isSeniorJSA = safeBirthYear <= config.seniorJSACutoffYear;
 
   log(`--- 3. Jobbskatteavdrag (JSA) ---`);
   if (isSeniorJSA) {
@@ -376,7 +380,7 @@ export const calculateTax = (
   // Senior (Pension tax only): 10.21%
   // Standard: 31.42% (Ignoring Youth reduction for simplicity)
   let employerRate = 0.3142;
-  if (birthYear <= config.seniorEmployerCutoffYear) {
+  if (safeBirthYear <= config.seniorEmployerCutoffYear) {
       employerRate = 0.1021;
   }
   const employerFee = i.times(employerRate);
