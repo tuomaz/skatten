@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Card from 'react-bootstrap/Card';
 import Table from 'react-bootstrap/Table';
 import Badge from 'react-bootstrap/Badge';
 import Form from 'react-bootstrap/Form';
 import { TAX_YEARS, type TaxResult, type TaxYear } from '../lib/taxEngine';
+import { getInflationFactor, KPI_INDEX } from '../lib/inflation';
 import type { Parish } from '../data/taxDataTypes';
 
 interface Props {
@@ -56,9 +57,25 @@ export const YearComparison: React.FC<Props> = ({
   includeChurch,
   birthYear,
 }) => {
-  const netDiffMonthly = resultB.netIncome - resultA.netIncome;
+  const [adjustForInflation, setAdjustForInflation] = useState<boolean>(false);
+
+  const inflationFactor = getInflationFactor(yearA, yearB);
+  const inflationPercent = (inflationFactor - 1) * 100;
+  const usesForecast = KPI_INDEX[yearA].isForecast || KPI_INDEX[yearB].isForecast;
+
+  const mult = adjustForInflation ? inflationFactor : 1;
+  const adjA = {
+    grundavdrag: resultA.grundavdrag * mult,
+    jobbskatteavdrag: resultA.jobbskatteavdrag * mult,
+    stateTax: resultA.stateTax * mult,
+    totalTax: resultA.totalTax * mult,
+    netIncome: resultA.netIncome * mult,
+    employerFee: resultA.employerFee * mult,
+  };
+
+  const netDiffMonthly = resultB.netIncome - adjA.netIncome;
   const netDiffAnnual = netDiffMonthly * 12;
-  const taxDiff = resultB.totalTax - resultA.totalTax;
+  const taxDiff = resultB.totalTax - adjA.totalTax;
   const rateA = totalRate(parishA, includeChurch);
   const rateB = totalRate(parishB, includeChurch);
   const rateDiff = rateB - rateA;
@@ -76,6 +93,9 @@ export const YearComparison: React.FC<Props> = ({
     const isGood = higherIsBetter ? rounded > 0 : rounded < 0;
     return isGood ? 'text-success fw-medium' : 'text-danger fw-medium';
   };
+
+  const inflationSign = inflationPercent > 0 ? '+' : '';
+  const equivalentNet = resultA.netIncome * inflationFactor;
 
   return (
     <Card className="shadow-sm border-0 mt-4">
@@ -98,10 +118,31 @@ export const YearComparison: React.FC<Props> = ({
           <span className="text-muted fw-medium">vs {yearB}</span>
         </div>
         <Badge bg={netBadgeVariant} className="fs-6 fw-medium px-3 py-2">
-          Netto: {formatDiff(netDiffMonthly, '/mån')} ({formatDiff(netDiffAnnual, '/år')})
+          {adjustForInflation ? 'Realt netto' : 'Netto'}: {formatDiff(netDiffMonthly, '/mån')} ({formatDiff(netDiffAnnual, '/år')})
         </Badge>
       </Card.Header>
       <Card.Body className="p-0">
+        {yearA !== yearB && (
+          <div className="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div className="small text-muted">
+              <strong>Inflation (KPI) {yearA} → {yearB}:</strong>{' '}
+              <span className="text-dark fw-medium">
+                {inflationSign}{inflationPercent.toFixed(1).replace('.', ',')}%
+              </span>
+              {' '}· {formatCurrency(resultA.netIncome)} ({yearA}) ≈{' '}
+              <strong className="text-dark">{formatCurrency(equivalentNet)}</strong> ({yearB} kr)
+              {usesForecast && <span className="ms-1 fst-italic">(inkl. prognos)</span>}
+            </div>
+            <Form.Check
+              type="switch"
+              id="inflation-switch"
+              className="small mb-0"
+              label={`Visa ${yearA} i ${yearB} kr`}
+              checked={adjustForInflation}
+              onChange={(e) => setAdjustForInflation(e.target.checked)}
+            />
+          </div>
+        )}
         {yearA === 2026 && yearB === 2027 && birthYear === 1959 && (
           <div className="px-3 pt-3 pb-1">
             <div className="alert alert-info py-2 mb-0 small">
@@ -120,7 +161,14 @@ export const YearComparison: React.FC<Props> = ({
           <thead className="table-light">
             <tr>
               <th className="ps-3">Post</th>
-              <th className="text-end">{yearA}</th>
+              <th className="text-end">
+                {yearA}
+                {adjustForInflation && yearA !== yearB && (
+                  <span className="d-block fw-normal text-muted" style={{ fontSize: '0.75rem' }}>
+                    (i {yearB} kr)
+                  </span>
+                )}
+              </th>
               <th className="text-end">{yearB}</th>
               <th className="text-end pe-3">Skillnad</th>
             </tr>
@@ -136,31 +184,31 @@ export const YearComparison: React.FC<Props> = ({
             </tr>
             <tr>
               <td className="ps-3">Grundavdrag</td>
-              <td className="text-end">{formatCurrency(resultA.grundavdrag)}</td>
+              <td className="text-end">{formatCurrency(adjA.grundavdrag)}</td>
               <td className="text-end">{formatCurrency(resultB.grundavdrag)}</td>
-              <td className={`text-end pe-3 ${diffClass(resultB.grundavdrag - resultA.grundavdrag, true)}`}>
-                {formatDiff(resultB.grundavdrag - resultA.grundavdrag)}
+              <td className={`text-end pe-3 ${diffClass(resultB.grundavdrag - adjA.grundavdrag, true)}`}>
+                {formatDiff(resultB.grundavdrag - adjA.grundavdrag)}
               </td>
             </tr>
             <tr>
               <td className="ps-3">Jobbskatteavdrag</td>
-              <td className="text-end">{formatCurrency(resultA.jobbskatteavdrag)}</td>
+              <td className="text-end">{formatCurrency(adjA.jobbskatteavdrag)}</td>
               <td className="text-end">{formatCurrency(resultB.jobbskatteavdrag)}</td>
-              <td className={`text-end pe-3 ${diffClass(resultB.jobbskatteavdrag - resultA.jobbskatteavdrag, true)}`}>
-                {formatDiff(resultB.jobbskatteavdrag - resultA.jobbskatteavdrag)}
+              <td className={`text-end pe-3 ${diffClass(resultB.jobbskatteavdrag - adjA.jobbskatteavdrag, true)}`}>
+                {formatDiff(resultB.jobbskatteavdrag - adjA.jobbskatteavdrag)}
               </td>
             </tr>
             <tr>
               <td className="ps-3">Statlig skatt{yearA <= 2019 || yearB <= 2019 ? ' (inkl. värnskatt)' : ' (20%)'}</td>
-              <td className="text-end">{formatCurrency(resultA.stateTax)}</td>
+              <td className="text-end">{formatCurrency(adjA.stateTax)}</td>
               <td className="text-end">{formatCurrency(resultB.stateTax)}</td>
-              <td className={`text-end pe-3 ${diffClass(resultB.stateTax - resultA.stateTax, false)}`}>
-                {formatDiff(resultB.stateTax - resultA.stateTax)}
+              <td className={`text-end pe-3 ${diffClass(resultB.stateTax - adjA.stateTax, false)}`}>
+                {formatDiff(resultB.stateTax - adjA.stateTax)}
               </td>
             </tr>
             <tr>
               <td className="ps-3 fw-medium">Total skatt / mån</td>
-              <td className="text-end fw-medium">{formatCurrency(resultA.totalTax)}</td>
+              <td className="text-end fw-medium">{formatCurrency(adjA.totalTax)}</td>
               <td className="text-end fw-medium">{formatCurrency(resultB.totalTax)}</td>
               <td className={`text-end pe-3 ${diffClass(taxDiff, false)}`}>
                 {formatDiff(taxDiff)}
@@ -168,7 +216,7 @@ export const YearComparison: React.FC<Props> = ({
             </tr>
             <tr className="table-success bg-opacity-10">
               <td className="ps-3 fw-bold">Nettolön / mån</td>
-              <td className="text-end fw-bold">{formatCurrency(resultA.netIncome)}</td>
+              <td className="text-end fw-bold">{formatCurrency(adjA.netIncome)}</td>
               <td className="text-end fw-bold">{formatCurrency(resultB.netIncome)}</td>
               <td className={`text-end pe-3 fw-bold ${diffClass(netDiffMonthly, true)}`}>
                 {formatDiff(netDiffMonthly)}
@@ -176,7 +224,7 @@ export const YearComparison: React.FC<Props> = ({
             </tr>
             <tr className="text-muted small">
               <td className="ps-3">Nettolön / år</td>
-              <td className="text-end">{formatCurrency(resultA.netIncome * 12)}</td>
+              <td className="text-end">{formatCurrency(adjA.netIncome * 12)}</td>
               <td className="text-end">{formatCurrency(resultB.netIncome * 12)}</td>
               <td className={`text-end pe-3 ${diffClass(netDiffAnnual, true)}`}>
                 {formatDiff(netDiffAnnual)}
@@ -184,15 +232,18 @@ export const YearComparison: React.FC<Props> = ({
             </tr>
             <tr className="text-muted small">
               <td className="ps-3">Arbetsgivaravgift / mån</td>
-              <td className="text-end">{formatCurrency(resultA.employerFee)}</td>
+              <td className="text-end">{formatCurrency(adjA.employerFee)}</td>
               <td className="text-end">{formatCurrency(resultB.employerFee)}</td>
-              <td className={`text-end pe-3 ${diffClass(resultB.employerFee - resultA.employerFee, false)}`}>
-                {formatDiff(resultB.employerFee - resultA.employerFee)}
+              <td className={`text-end pe-3 ${diffClass(resultB.employerFee - adjA.employerFee, false)}`}>
+                {formatDiff(resultB.employerFee - adjA.employerFee)}
               </td>
             </tr>
           </tbody>
         </Table>
       </Card.Body>
+      <Card.Footer className="bg-white border-top text-muted small py-2">
+        KPI-källa: SCB årsmedeltal (1980=100) för 2017–2025; 2026 (+0,8%) &amp; 2027 (+3,4%) enligt Riksbankens prognos (dec 2026).
+      </Card.Footer>
     </Card>
   );
 };
