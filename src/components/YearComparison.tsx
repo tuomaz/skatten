@@ -11,6 +11,10 @@ interface Props {
   yearA: TaxYear;
   yearB: TaxYear;
   onChangeYearA: (year: TaxYear) => void;
+  salaryA: string;
+  isCustomSalaryA: boolean;
+  onChangeSalaryA: (val: string) => void;
+  onResetSalaryA: () => void;
   resultA: TaxResult;
   resultB: TaxResult;
   parishA?: Parish;
@@ -50,6 +54,10 @@ export const YearComparison: React.FC<Props> = ({
   yearA,
   yearB,
   onChangeYearA,
+  salaryA,
+  isCustomSalaryA,
+  onChangeSalaryA,
+  onResetSalaryA,
   resultA,
   resultB,
   parishA,
@@ -65,6 +73,7 @@ export const YearComparison: React.FC<Props> = ({
 
   const mult = adjustForInflation ? inflationFactor : 1;
   const adjA = {
+    grossIncome: resultA.grossIncome * mult,
     grundavdrag: resultA.grundavdrag * mult,
     jobbskatteavdrag: resultA.jobbskatteavdrag * mult,
     stateTax: resultA.stateTax * mult,
@@ -73,6 +82,7 @@ export const YearComparison: React.FC<Props> = ({
     employerFee: resultA.employerFee * mult,
   };
 
+  const grossDiffMonthly = resultB.grossIncome - adjA.grossIncome;
   const netDiffMonthly = resultB.netIncome - adjA.netIncome;
   const netDiffAnnual = netDiffMonthly * 12;
   const taxDiff = resultB.totalTax - adjA.totalTax;
@@ -124,23 +134,47 @@ export const YearComparison: React.FC<Props> = ({
       <Card.Body className="p-0">
         {yearA !== yearB && (
           <div className="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div className="small text-muted">
-              <strong>Inflation (KPI) {yearA} → {yearB}:</strong>{' '}
-              <span className="text-dark fw-medium">
-                {inflationSign}{inflationPercent.toFixed(1).replace('.', ',')}%
-              </span>
-              {' '}· {formatCurrency(resultA.netIncome)} ({yearA}) ≈{' '}
-              <strong className="text-dark">{formatCurrency(equivalentNet)}</strong> ({yearB} kr)
-              {usesForecast && <span className="ms-1 fst-italic">(inkl. prognos)</span>}
+            <div className="d-flex align-items-center flex-wrap gap-2">
+              <Form.Label htmlFor="compare-salary" className="small fw-medium mb-0 text-nowrap">
+                Bruttolön {yearA}:
+              </Form.Label>
+              <Form.Control
+                id="compare-salary"
+                type="number"
+                size="sm"
+                style={{ width: '115px' }}
+                value={salaryA}
+                onChange={(e) => onChangeSalaryA(e.target.value)}
+              />
+              {isCustomSalaryA && (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 small text-decoration-none"
+                  onClick={onResetSalaryA}
+                >
+                  samma som {yearB}
+                </button>
+              )}
             </div>
             <Form.Check
               type="switch"
               id="inflation-switch"
               className="small mb-0"
-              label={`Visa ${yearA} i ${yearB} kr`}
+              label={`Visa ${yearA} i ${yearB} kr (KPI)`}
               checked={adjustForInflation}
               onChange={(e) => setAdjustForInflation(e.target.checked)}
             />
+          </div>
+        )}
+        {yearA !== yearB && (
+          <div className="px-3 py-2 border-bottom small text-muted bg-white">
+            <strong>Inflation (KPI) {yearA} → {yearB}:</strong>{' '}
+            <span className="text-dark fw-medium">
+              {inflationSign}{inflationPercent.toFixed(1).replace('.', ',')}%
+            </span>
+            {' '}· {formatCurrency(resultA.netIncome)} netto ({yearA}) ≈{' '}
+            <strong className="text-dark">{formatCurrency(equivalentNet)}</strong> ({yearB} kr)
+            {usesForecast && <span className="ms-1 fst-italic">(inkl. prognos)</span>}
           </div>
         )}
         {yearA === 2026 && yearB === 2027 && birthYear === 1959 && (
@@ -174,6 +208,14 @@ export const YearComparison: React.FC<Props> = ({
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <td className="ps-3 fw-medium">Bruttolön / mån</td>
+              <td className="text-end fw-medium">{formatCurrency(adjA.grossIncome)}</td>
+              <td className="text-end fw-medium">{formatCurrency(resultB.grossIncome)}</td>
+              <td className={`text-end pe-3 ${diffClass(grossDiffMonthly, true)}`}>
+                {formatDiff(grossDiffMonthly)}
+              </td>
+            </tr>
             <tr>
               <td className="ps-3">Total lokal skattesats</td>
               <td className="text-end">{rateA.toFixed(3)}%</td>

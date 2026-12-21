@@ -24,6 +24,7 @@ function App() {
     const initial = TAX_YEARS.includes(saved as TaxYear) ? (saved as TaxYear) : 2027;
     return initial > 2017 ? ((initial - 1) as TaxYear) : 2027;
   });
+  const [compareSalary, setCompareSalary] = useState<string | null>(null);
 
   // Lazily loaded tax datasets keyed by year (2026 & 2027 are pre-cached)
   const [datasets, setDatasets] = useState<Partial<Record<TaxYear, TaxDataset>>>(() => ({
@@ -133,12 +134,14 @@ function App() {
     );
   }, [salary, selectedParish, includeChurch, birthYear, taxYear]);
 
+  const effectiveCompareSalary = compareSalary ?? salary;
+
   const compareResult = useMemo(() => {
     if (!compareParish) {
-      return calculateTax(salary, 32, 0, 0, 0, false, Number(birthYear), compareYear);
+      return calculateTax(effectiveCompareSalary, 32, 0, 0, 0, false, Number(birthYear), compareYear);
     }
     return calculateTax(
-      salary,
+      effectiveCompareSalary,
       compareParish.municipalRate,
       compareParish.regionalRate,
       compareParish.funeralRate,
@@ -147,7 +150,7 @@ function App() {
       Number(birthYear),
       compareYear
     );
-  }, [salary, compareParish, includeChurch, birthYear, compareYear]);
+  }, [effectiveCompareSalary, compareParish, includeChurch, birthYear, compareYear]);
 
   // "Tabellskatt" Simulator
   // Simulates the tax table lookup by rounding income down to nearest 100/200 and recalculating.
@@ -487,6 +490,10 @@ function App() {
             yearA={compareYear}
             yearB={taxYear}
             onChangeYearA={setCompareYear}
+            salaryA={effectiveCompareSalary}
+            isCustomSalaryA={compareSalary !== null}
+            onChangeSalaryA={(val) => setCompareSalary(val)}
+            onResetSalaryA={() => setCompareSalary(null)}
             resultA={compareResult}
             resultB={result}
             parishA={compareParish}
