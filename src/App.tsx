@@ -3,6 +3,7 @@ import { getCachedTaxData, loadTaxData, type TaxDataset } from './data/taxDataLo
 import { calculateTax, TAX_YEARS, TAX_YEAR_CONFIGS, type TaxYear } from './lib/taxEngine';
 import { TaxCharts } from './components/TaxCharts';
 import { YearComparison } from './components/YearComparison';
+import { LonevaxlingCard, LONEVAXLING_SHOW_THRESHOLD } from './components/LonevaxlingCard';
 import Container from 'react-bootstrap/Container';
 import Row from 'react-bootstrap/Row';
 import Col from 'react-bootstrap/Col';
@@ -483,7 +484,18 @@ function App() {
                 </div>
             </Card.Footer>
           </Card>
-          
+
+          {Number(salary) > LONEVAXLING_SHOW_THRESHOLD && (
+            <LonevaxlingCard
+              salary={Number(salary)}
+              taxYear={taxYear}
+              birthYear={Number(birthYear)}
+              parish={selectedParish}
+              includeChurch={includeChurch}
+              baseResult={result}
+            />
+          )}
+
           <TaxCharts data={result} />
 
           <YearComparison
